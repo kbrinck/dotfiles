@@ -178,23 +178,10 @@ return {
       -- the project interpreter is used only for the program being debugged.
       dap_python.setup("python3")
 
-      -- Find the right venv
-      dap.adapters.python = function(callback)
-          local venv_python = select(1, find_venv())
-
-          if not venv_python then
-            vim.notify("No .venv/bin/python found for the current file", vim.log.levels.ERROR)
-            return
-          end
-
-          callback({
-            type = "executable",
-            command = venv_python,
-            args = { "-m", "debugpy.adapter" },
-          })
-        end
-
-      local history_run_root = "/home/keith/Dev/injuries/main"
+      -- Default to the detected project root (or Neovim's cwd when no venv was
+      -- found). The config is refreshed again at launch in case the active
+      -- project changed after this plugin was initialized.
+      local history_run_root = project_root or vim.fn.getcwd()
 
       table.insert(dap.configurations.python, {
         type = "python",
@@ -231,6 +218,15 @@ return {
       -- Also cover Python launch configs selected from project launch.json files.
       dap.listeners.on_config["nvdap_prompt_args"] = function(config)
         if (config.type == "python" or config.type == "debugpy") and config.request == "launch" then
+          if config.name == "Select from history" then
+            local run_python, run_root = find_venv()
+            run_root = run_root or vim.fn.getcwd()
+            config.cwd = run_root
+            config.pythonPath = run_python or vim.fs.joinpath(run_root, ".venv", "bin", "python")
+            config.env = config.env or {}
+            config.env.PYTHONPATH = vim.fs.joinpath(run_root, "src")
+          end
+
           if config.args == nil then
             local input = vim.trim(vim.fn.input("Program arguments: "))
             if input ~= "" then remember_args(input, vim.fn.getcwd()) end
